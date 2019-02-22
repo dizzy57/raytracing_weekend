@@ -69,7 +69,7 @@ func (v Vec3) Sub(w Vec3) Vec3 {
 	}
 }
 
-func (v Vec3) Dot(w Vec3) float64 {
+func Dot(v, w Vec3) float64 {
 	return v[0]*w[0] + v[1]*w[1] + v[2]*w[2]
 }
 
@@ -111,8 +111,21 @@ func (r Ray) PointAtParameter(t float64) Vec3 {
 
 //endregion
 
-func Color(ray Ray) Vec3 {
-	unitDirection := UnitVector(ray.Direction())
+func HitSphere(center Vec3, radius float64, r Ray) bool {
+	oc := r.Origin().Sub(center)
+	a := Dot(r.Direction(), r.Direction())
+	b := 2 * Dot(oc, r.Direction())
+	c := Dot(oc, oc) - radius*radius
+	discriminant := b*b - 4*a*c
+	return discriminant > 0
+}
+
+func Color(r Ray) Vec3 {
+	if HitSphere(Vec3{0, 0, -1}, 0.5, r) {
+		return Vec3{1, 0, 0}
+	}
+
+	unitDirection := UnitVector(r.Direction())
 	t := 0.5 * (unitDirection.Y() + 1.0)
 	white := Vec3{1, 1, 1}
 	blue := Vec3{0.5, 0.7, 1}
