@@ -48,6 +48,11 @@ func (v *Vec3) DivInplace(x float64) {
 	v[2] /= x
 }
 
+func (v Vec3) Div(x float64) Vec3 {
+	v.DivInplace(x)
+	return v
+}
+
 func UnitVector(v Vec3) Vec3 {
 	v.DivInplace(v.Length())
 	return v
@@ -111,33 +116,79 @@ func (r Ray) PointAtParameter(t float64) Vec3 {
 
 //endregion
 
-func HitSphere(center Vec3, radius float64, r Ray) float64 {
-	oc := r.Origin().Sub(center)
-	a := Dot(r.Direction(), r.Direction())
-	b := 2 * Dot(oc, r.Direction())
-	c := Dot(oc, oc) - radius*radius
-	discriminant := b*b - 4*a*c
-	if discriminant < 0 {
-		return -1
-	} else {
-		return (-b - math.Sqrt(discriminant)) / (2 * a)
-	}
+//region Hitable
+type HitRecord struct {
+	T      float64
+	P      Vec3
+	Normal Vec3
 }
 
-func Color(r Ray) Vec3 {
-	sphereCenter := Vec3{0, 0, -1}
-	t := HitSphere(sphereCenter, 0.5, r)
-	if t > 0 {
-		n := UnitVector(r.PointAtParameter(t).Sub(sphereCenter))
-		return n.Add(Vec3{1, 1, 1}).Mul(0.5)
+type Hitable interface {
+	Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord)
+}
+
+type HitableList []Hitable
+
+func (hl HitableList) Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord) {
+	var bestHit *HitRecord
+	hitAnything := false
+
+	closestSoFar := tMax
+	for _, hitable := range hl {
+		if hit, hitRecord := hitable.Hit(r, tMin, closestSoFar); hit {
+			hitAnything = true
+			closestSoFar = hitRecord.T
+			bestHit = hitRecord
+		}
 	}
+	return hitAnything, bestHit
+}
 
-	unitDirection := UnitVector(r.Direction())
-	t = 0.5 * (unitDirection.Y() + 1.0)
-	white := Vec3{1, 1, 1}
-	blue := Vec3{0.5, 0.7, 1}
+//endregion
 
-	return white.Mul(1 - t).Add(blue.Mul(t))
+//region Sphere
+type Sphere struct {
+	Center Vec3
+	Radius float64
+}
+
+func (s Sphere) Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord) {
+	oc := r.Origin().Sub(s.Center)
+	a := Dot(r.Direction(), r.Direction())
+	b := Dot(oc, r.Direction())
+	c := Dot(oc, oc) - s.Radius*s.Radius
+	discriminant := b*b - a*c
+	if discriminant > 0 {
+		temp := (-b - math.Sqrt(b*b-a*c)) / a
+		if temp < tMax && temp > tMin {
+			point := r.PointAtParameter(temp)
+			normal := point.Sub(s.Center).Div(s.Radius)
+			return true, &HitRecord{temp, point, normal}
+		}
+
+		temp = (-b + math.Sqrt(b*b-a*c)) / a
+		if temp < tMax && temp > tMin {
+			point := r.PointAtParameter(temp)
+			normal := point.Sub(s.Center).Div(s.Radius)
+			return true, &HitRecord{temp, point, normal}
+		}
+	}
+	return false, nil
+}
+
+//endregion
+
+func Color(r Ray, world Hitable) Vec3 {
+	if hit, hitRecord := world.Hit(r, 0, math.MaxFloat64); hit {
+		return hitRecord.Normal.Add(Vec3{1, 1, 1}).Mul(0.5)
+	} else {
+		unitDirection := UnitVector(r.Direction())
+		t := 0.5 * (unitDirection.Y() + 1.0)
+		white := Vec3{1, 1, 1}
+		blue := Vec3{0.5, 0.7, 1}
+
+		return white.Mul(1 - t).Add(blue.Mul(t))
+	}
 }
 
 func main() {
@@ -151,6 +202,11 @@ func main() {
 	vertical := Vec3{0, 2, 0}
 	origin := Vec3{0, 0, 0}
 
+	world := HitableList{
+		Sphere{Vec3{0, 0, -1}, 0.5},
+		Sphere{Vec3{0, -100.5, -1}, 100},
+	}
+
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
 
 	for j := 0; j < ny; j++ {
@@ -158,7 +214,7 @@ func main() {
 			u := float64(i) / nx
 			v := float64(j) / ny
 			r := Ray{origin, lowerLeftCorner.Add(horizontal.Mul(u)).Add(vertical.Mul(v))}
-			col := Color(r)
+			col := Color(r, world)
 			img.Set(i, ny-j-1, col.RGBAColor())
 		}
 	}
