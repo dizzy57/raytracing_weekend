@@ -31,20 +31,26 @@ func (v Vec3) Length() float64 {
 	return math.Sqrt(v.LengthSquared())
 }
 
-func (v *Vec3) MulScalarInplace(x float64) {
+func (v *Vec3) MulInplace(x float64) {
 	v[0] *= x
 	v[1] *= x
 	v[2] *= x
 }
 
-func (v *Vec3) DivScalarInplace(x float64) {
+func (v Vec3) Mul(x float64) Vec3 {
+	v.MulInplace(x)
+	return v
+}
+
+func (v *Vec3) DivInplace(x float64) {
 	v[0] /= x
 	v[1] /= x
 	v[2] /= x
 }
 
-func (v *Vec3) MakeUnitVector(x float64) {
-	v.DivScalarInplace(v.Length())
+func UnitVector(v Vec3) Vec3 {
+	v.DivInplace(v.Length())
+	return v
 }
 
 func (v Vec3) Add(w Vec3) Vec3 {
@@ -85,18 +91,54 @@ func (v Vec3) RGBAColor() color.RGBA {
 
 //endregion
 
+//region Ray
+type Ray struct {
+	A Vec3
+	B Vec3
+}
+
+func (r Ray) Origin() Vec3 {
+	return r.A
+}
+
+func (r Ray) Direction() Vec3 {
+	return r.B
+}
+
+func (r Ray) PointAtParameter(t float64) Vec3 {
+	return r.A.Add(r.B.Mul(t))
+}
+
+//endregion
+
+func Color(ray Ray) Vec3 {
+	unitDirection := UnitVector(ray.Direction())
+	t := 0.5 * (unitDirection.Y() + 1.0)
+	white := Vec3{1, 1, 1}
+	blue := Vec3{0.5, 0.7, 1}
+
+	return white.Mul(1 - t).Add(blue.Mul(t))
+}
+
 func main() {
 	const (
 		nx = 200
 		ny = 100
 	)
 
+	lowerLeftCorner := Vec3{-2, -1, -1}
+	horizontal := Vec3{4, 0, 0}
+	vertical := Vec3{0, 2, 0}
+	origin := Vec3{0, 0, 0}
+
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
 
 	for j := 0; j < ny; j++ {
 		for i := 0; i < nx; i++ {
-			col := Vec3{float64(i) / nx, float64(j) / ny, 0.2}
-
+			u := float64(i) / nx
+			v := float64(j) / ny
+			r := Ray{origin, lowerLeftCorner.Add(horizontal.Mul(u)).Add(vertical.Mul(v))}
+			col := Color(r)
 			img.Set(i, ny-j-1, col.RGBAColor())
 		}
 	}
