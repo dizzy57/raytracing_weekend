@@ -111,22 +111,29 @@ func (r Ray) PointAtParameter(t float64) Vec3 {
 
 //endregion
 
-func HitSphere(center Vec3, radius float64, r Ray) bool {
+func HitSphere(center Vec3, radius float64, r Ray) float64 {
 	oc := r.Origin().Sub(center)
 	a := Dot(r.Direction(), r.Direction())
 	b := 2 * Dot(oc, r.Direction())
 	c := Dot(oc, oc) - radius*radius
 	discriminant := b*b - 4*a*c
-	return discriminant > 0
+	if discriminant < 0 {
+		return -1
+	} else {
+		return (-b - math.Sqrt(discriminant)) / (2 * a)
+	}
 }
 
 func Color(r Ray) Vec3 {
-	if HitSphere(Vec3{0, 0, -1}, 0.5, r) {
-		return Vec3{1, 0, 0}
+	sphereCenter := Vec3{0, 0, -1}
+	t := HitSphere(sphereCenter, 0.5, r)
+	if t > 0 {
+		n := UnitVector(r.PointAtParameter(t).Sub(sphereCenter))
+		return n.Add(Vec3{1, 1, 1}).Mul(0.5)
 	}
 
 	unitDirection := UnitVector(r.Direction())
-	t := 0.5 * (unitDirection.Y() + 1.0)
+	t = 0.5 * (unitDirection.Y() + 1.0)
 	white := Vec3{1, 1, 1}
 	blue := Vec3{0.5, 0.7, 1}
 
