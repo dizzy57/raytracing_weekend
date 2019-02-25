@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"math/rand"
 	"os"
 )
 
@@ -58,12 +59,15 @@ func UnitVector(v Vec3) Vec3 {
 	return v
 }
 
+func (v *Vec3) AddInplace(w Vec3)  {
+	v[0] += w[0]
+	v[1] += w[1]
+	v[2] += w[2]
+}
+
 func (v Vec3) Add(w Vec3) Vec3 {
-	return Vec3{
-		v[0] + w[0],
-		v[1] + w[1],
-		v[2] + w[2],
-	}
+	v.AddInplace(w)
+	return v
 }
 
 func (v Vec3) Sub(w Vec3) Vec3 {
@@ -178,6 +182,15 @@ func (s Sphere) Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord) {
 
 //endregion
 
+func GetRay(u, v float64) Ray {
+	lowerLeftCorner := Vec3{-2, -1, -1}
+	horizontal := Vec3{4, 0, 0}
+	vertical := Vec3{0, 2, 0}
+	origin := Vec3{0, 0, 0}
+
+	return Ray{origin, lowerLeftCorner.Add(horizontal.Mul(u)).Add(vertical.Mul(v))}
+}
+
 func Color(r Ray, world Hitable) Vec3 {
 	if hit, hitRecord := world.Hit(r, 0, math.MaxFloat64); hit {
 		return hitRecord.Normal.Add(Vec3{1, 1, 1}).Mul(0.5)
@@ -195,12 +208,8 @@ func main() {
 	const (
 		nx = 200
 		ny = 100
+		ns = 100
 	)
-
-	lowerLeftCorner := Vec3{-2, -1, -1}
-	horizontal := Vec3{4, 0, 0}
-	vertical := Vec3{0, 2, 0}
-	origin := Vec3{0, 0, 0}
 
 	world := HitableList{
 		Sphere{Vec3{0, 0, -1}, 0.5},
@@ -211,10 +220,13 @@ func main() {
 
 	for j := 0; j < ny; j++ {
 		for i := 0; i < nx; i++ {
-			u := float64(i) / nx
-			v := float64(j) / ny
-			r := Ray{origin, lowerLeftCorner.Add(horizontal.Mul(u)).Add(vertical.Mul(v))}
-			col := Color(r, world)
+			col := Vec3{}
+			for s := 0; s < ns; s++ {
+				u := (float64(i) + rand.Float64()) / nx
+				v := (float64(j) + rand.Float64()) / ny
+				col.AddInplace(Color(GetRay(u, v), world))
+			}
+			col.DivInplace(ns)
 			img.Set(i, ny-j-1, col.RGBAColor())
 		}
 	}
