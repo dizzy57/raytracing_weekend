@@ -59,7 +59,7 @@ func UnitVector(v Vec3) Vec3 {
 	return v
 }
 
-func (v *Vec3) AddInplace(w Vec3)  {
+func (v *Vec3) AddInplace(w Vec3) {
 	v[0] += w[0]
 	v[1] += w[1]
 	v[2] += w[2]
@@ -70,12 +70,15 @@ func (v Vec3) Add(w Vec3) Vec3 {
 	return v
 }
 
+func (v *Vec3) SubInplace(w Vec3) {
+	v[0] -= w[0]
+	v[1] -= w[1]
+	v[2] -= w[2]
+}
+
 func (v Vec3) Sub(w Vec3) Vec3 {
-	return Vec3{
-		v[0] - w[0],
-		v[1] - w[1],
-		v[2] - w[2],
-	}
+	v.SubInplace(w)
+	return v
 }
 
 func Dot(v, w Vec3) float64 {
@@ -90,10 +93,10 @@ func (v Vec3) Cross(w Vec3) Vec3 {
 	}
 }
 
-func (v Vec3) RGBAColor() color.RGBA {
-	ir := uint8(v[0] * 255.99)
-	ig := uint8(v[1] * 255.99)
-	ib := uint8(v[2] * 255.99)
+func (v Vec3) RGBAColor(invGamma float64) color.RGBA {
+	ir := uint8(math.Pow(v[0], invGamma) * 255.99)
+	ig := uint8(math.Pow(v[1], invGamma) * 255.99)
+	ib := uint8(math.Pow(v[2], invGamma) * 255.99)
 
 	return color.RGBA{ir, ig, ib, 255}
 }
@@ -182,6 +185,14 @@ func (s Sphere) Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord) {
 
 //endregion
 
+func RandomInUnitSphere() Vec3 {
+	res := Vec3{1, 0, 0}
+	for res.LengthSquared() >= 1.0 {
+		res = Vec3{rand.Float64(), rand.Float64(), rand.Float64()}.Mul(2).Sub(Vec3{1, 1, 1})
+	}
+	return res
+}
+
 func GetRay(u, v float64) Ray {
 	lowerLeftCorner := Vec3{-2, -1, -1}
 	horizontal := Vec3{4, 0, 0}
@@ -192,8 +203,9 @@ func GetRay(u, v float64) Ray {
 }
 
 func Color(r Ray, world Hitable) Vec3 {
-	if hit, hitRecord := world.Hit(r, 0, math.MaxFloat64); hit {
-		return hitRecord.Normal.Add(Vec3{1, 1, 1}).Mul(0.5)
+	if hit, rec := world.Hit(r, 0.001, math.MaxFloat64); hit {
+		target := rec.P.Add(rec.Normal).Add(RandomInUnitSphere())
+		return Color(Ray{rec.P, target.Sub(rec.P)}, world).Mul(0.5)
 	} else {
 		unitDirection := UnitVector(r.Direction())
 		t := 0.5 * (unitDirection.Y() + 1.0)
@@ -206,9 +218,11 @@ func Color(r Ray, world Hitable) Vec3 {
 
 func main() {
 	const (
-		nx = 200
-		ny = 100
-		ns = 100
+		nx       = 200
+		ny       = 100
+		ns       = 100
+		gamma    = 2
+		invGamma = 1.0 / gamma
 	)
 
 	world := HitableList{
@@ -227,7 +241,7 @@ func main() {
 				col.AddInplace(Color(GetRay(u, v), world))
 			}
 			col.DivInplace(ns)
-			img.Set(i, ny-j-1, col.RGBAColor())
+			img.Set(i, ny-j-1, col.RGBAColor(invGamma))
 		}
 	}
 
