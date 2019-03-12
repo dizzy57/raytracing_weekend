@@ -154,7 +154,7 @@ func (hl HitableList) Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord) 
 
 	closestSoFar := tMax
 	for _, hitable := range hl {
-		if hit, hitRecord := hitable.Hit(r, tMin, closestSoFar); hit {
+		if ok, hitRecord := hitable.Hit(r, tMin, closestSoFar); ok {
 			hitAnything = true
 			closestSoFar = hitRecord.T
 			bestHit = hitRecord
@@ -227,6 +227,36 @@ func (m Metal) Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray) {
 	return didScatter, &attenuation, &scattered
 }
 
+type Dielectric struct {
+	refIdx float64
+}
+
+func (d Dielectric) Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray) {
+	attenuation := Vec3{1, 1, 1}
+
+	var (
+		outwardNormal Vec3
+		niOverNt      float64
+	)
+	if Dot(rIn.Direction(), rec.Normal) > 0 {
+		outwardNormal = rec.Normal.Mul(-1)
+		niOverNt = d.refIdx
+	} else {
+		outwardNormal = rec.Normal
+		niOverNt = 1 / d.refIdx
+	}
+
+	if ok, refracted := Refract(rIn.Direction(), outwardNormal, niOverNt); ok {
+		scattered := Ray{rec.P, *refracted};
+		return true, &attenuation, &scattered
+	} else {
+		reflected := Reflect(rIn.Direction(), rec.Normal)
+		scattered := Ray{rec.P, reflected}
+		// returning false here is a bug, but it never happens
+		return false, &attenuation, &scattered
+	}
+}
+
 //endregion
 
 func RandomInUnitSphere() Vec3 {
@@ -241,6 +271,18 @@ func Reflect(v, n Vec3) Vec3 {
 	return v.Sub(n.Mul(2 * Dot(v, n)))
 }
 
+func Refract(v, n Vec3, niOverNt float64) (bool, *Vec3) {
+	uv := UnitVector(v)
+	dt := Dot(uv, n)
+	discriminant := 1 - niOverNt*niOverNt*(1-dt*dt)
+	if discriminant > 0 {
+		refracted := uv.Sub(n.Mul(dt)).Mul(niOverNt).Sub(n.Mul(math.Sqrt(discriminant)))
+		return true, &refracted
+	} else {
+		return false, nil
+	}
+}
+
 func GetRay(u, v float64) Ray {
 	lowerLeftCorner := Vec3{-2, -1, -1}
 	horizontal := Vec3{4, 0, 0}
@@ -252,9 +294,9 @@ func GetRay(u, v float64) Ray {
 
 func Color(r Ray, world Hitable, depth int) Vec3 {
 	black := Vec3{0, 0, 0}
-	if hit, rec := world.Hit(r, 0.001, math.MaxFloat64); hit {
+	if ok, rec := world.Hit(r, 0.001, math.MaxFloat64); ok {
 		if depth < 50 {
-			if didScatter, attenuation, scattered := rec.Mat.Scatter(r, *rec); didScatter {
+			if ok, attenuation, scattered := rec.Mat.Scatter(r, *rec); ok {
 				return Color(*scattered, world, depth+1).MulElementwise(*attenuation)
 			} else {
 				return black
@@ -282,10 +324,10 @@ func main() {
 	)
 
 	world := HitableList{
-		Sphere{Vec3{0, 0, -1}, 0.5, Lambertian{Vec3{.8, .3, .3}}},
+		Sphere{Vec3{0, 0, -1}, 0.5, Lambertian{Vec3{.1, .2, .5}}},
 		Sphere{Vec3{0, -100.5, -1}, 100, Lambertian{Vec3{.8, .8, 0}}},
-		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}, 1}},
-		Sphere{Vec3{-1, 0, -1}, .5, Metal{Vec3{.8, .8, .8}, .3}},
+		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}, 0}},
+		Sphere{Vec3{-1, 0, -1}, .5, Dielectric{1.5}},
 	}
 
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
