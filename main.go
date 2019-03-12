@@ -43,6 +43,17 @@ func (v Vec3) Mul(x float64) Vec3 {
 	return v
 }
 
+func (v *Vec3) MulElementwiseInplace(w Vec3) {
+	v[0] *= w[0]
+	v[1] *= w[1]
+	v[2] *= w[2]
+}
+
+func (v Vec3) MulElementwise(w Vec3) Vec3 {
+	v.MulElementwiseInplace(w)
+	return v
+}
+
 func (v *Vec3) DivInplace(x float64) {
 	v[0] /= x
 	v[1] /= x
@@ -128,6 +139,7 @@ type HitRecord struct {
 	T      float64
 	P      Vec3
 	Normal Vec3
+	Mat    Material
 }
 
 type Hitable interface {
@@ -155,8 +167,9 @@ func (hl HitableList) Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord) 
 
 //region Sphere
 type Sphere struct {
-	Center Vec3
-	Radius float64
+	Center   Vec3
+	Radius   float64
+	Material Material
 }
 
 func (s Sphere) Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord) {
@@ -170,17 +183,47 @@ func (s Sphere) Hit(r Ray, tMin float64, tMax float64) (bool, *HitRecord) {
 		if temp < tMax && temp > tMin {
 			point := r.PointAtParameter(temp)
 			normal := point.Sub(s.Center).Div(s.Radius)
-			return true, &HitRecord{temp, point, normal}
+			return true, &HitRecord{temp, point, normal, s.Material}
 		}
 
 		temp = (-b + math.Sqrt(b*b-a*c)) / a
 		if temp < tMax && temp > tMin {
 			point := r.PointAtParameter(temp)
 			normal := point.Sub(s.Center).Div(s.Radius)
-			return true, &HitRecord{temp, point, normal}
+			return true, &HitRecord{temp, point, normal, s.Material}
 		}
 	}
 	return false, nil
+}
+
+//endregion
+
+//region Material
+type Material interface {
+	Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray)
+}
+
+type Lambertian struct {
+	Albedo Vec3
+}
+
+func (l Lambertian) Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray) {
+	target := rec.P.Add(rec.Normal).Add(RandomInUnitSphere())
+	scattered := Ray{rec.P, target.Sub(rec.P)}
+	attenuation := l.Albedo
+	return true, &attenuation, &scattered
+}
+
+type Metal struct {
+	Albedo Vec3
+}
+
+func (m Metal) Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray) {
+	reflected := Reflect(UnitVector(rIn.Direction()), rec.Normal)
+	scattered := Ray{rec.P, reflected}
+	attenuation := m.Albedo
+	didScatter := Dot(scattered.Direction(), rec.Normal) > 0
+	return didScatter, &attenuation, &scattered
 }
 
 //endregion
@@ -193,6 +236,10 @@ func RandomInUnitSphere() Vec3 {
 	return res
 }
 
+func Reflect(v, n Vec3) Vec3 {
+	return v.Sub(n.Mul(2 * Dot(v, n)))
+}
+
 func GetRay(u, v float64) Ray {
 	lowerLeftCorner := Vec3{-2, -1, -1}
 	horizontal := Vec3{4, 0, 0}
@@ -202,10 +249,18 @@ func GetRay(u, v float64) Ray {
 	return Ray{origin, lowerLeftCorner.Add(horizontal.Mul(u)).Add(vertical.Mul(v))}
 }
 
-func Color(r Ray, world Hitable) Vec3 {
+func Color(r Ray, world Hitable, depth int) Vec3 {
+	black := Vec3{0, 0, 0}
 	if hit, rec := world.Hit(r, 0.001, math.MaxFloat64); hit {
-		target := rec.P.Add(rec.Normal).Add(RandomInUnitSphere())
-		return Color(Ray{rec.P, target.Sub(rec.P)}, world).Mul(0.5)
+		if depth < 50 {
+			if didScatter, attenuation, scattered := rec.Mat.Scatter(r, *rec); didScatter {
+				return Color(*scattered, world, depth+1).MulElementwise(*attenuation)
+			} else {
+				return black
+			}
+		} else {
+			return black
+		}
 	} else {
 		unitDirection := UnitVector(r.Direction())
 		t := 0.5 * (unitDirection.Y() + 1.0)
@@ -226,8 +281,10 @@ func main() {
 	)
 
 	world := HitableList{
-		Sphere{Vec3{0, 0, -1}, 0.5},
-		Sphere{Vec3{0, -100.5, -1}, 100},
+		Sphere{Vec3{0, 0, -1}, 0.5, Lambertian{Vec3{.8, .3, .3}}},
+		Sphere{Vec3{0, -100.5, -1}, 100, Lambertian{Vec3{.8, .8, 0}}},
+		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}}},
+		Sphere{Vec3{-1, 0, -1}, .5, Metal{Vec3{.8, .8, .8}}},
 	}
 
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
@@ -238,7 +295,7 @@ func main() {
 			for s := 0; s < ns; s++ {
 				u := (float64(i) + rand.Float64()) / nx
 				v := (float64(j) + rand.Float64()) / ny
-				col.AddInplace(Color(GetRay(u, v), world))
+				col.AddInplace(Color(GetRay(u, v), world, 0))
 			}
 			col.DivInplace(ns)
 			img.Set(i, ny-j-1, col.RGBAColor(invGamma))
