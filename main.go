@@ -216,11 +216,12 @@ func (l Lambertian) Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray) {
 
 type Metal struct {
 	Albedo Vec3
+	Fuzz   float64
 }
 
 func (m Metal) Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray) {
 	reflected := Reflect(UnitVector(rIn.Direction()), rec.Normal)
-	scattered := Ray{rec.P, reflected}
+	scattered := Ray{rec.P, reflected.Add(RandomInUnitSphere().Mul(m.Fuzz))}
 	attenuation := m.Albedo
 	didScatter := Dot(scattered.Direction(), rec.Normal) > 0
 	return didScatter, &attenuation, &scattered
@@ -283,8 +284,8 @@ func main() {
 	world := HitableList{
 		Sphere{Vec3{0, 0, -1}, 0.5, Lambertian{Vec3{.8, .3, .3}}},
 		Sphere{Vec3{0, -100.5, -1}, 100, Lambertian{Vec3{.8, .8, 0}}},
-		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}}},
-		Sphere{Vec3{-1, 0, -1}, .5, Metal{Vec3{.8, .8, .8}}},
+		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}, 1}},
+		Sphere{Vec3{-1, 0, -1}, .5, Metal{Vec3{.8, .8, .8}, .3}},
 	}
 
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
