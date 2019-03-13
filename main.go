@@ -237,24 +237,37 @@ func (d Dielectric) Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray) {
 	var (
 		outwardNormal Vec3
 		niOverNt      float64
+		cosine        float64
 	)
 	if Dot(rIn.Direction(), rec.Normal) > 0 {
 		outwardNormal = rec.Normal.Mul(-1)
 		niOverNt = d.refIdx
+		cosine = d.refIdx * Dot(rIn.Direction(), rec.Normal) / rIn.Direction().Length()
 	} else {
 		outwardNormal = rec.Normal
 		niOverNt = 1 / d.refIdx
+		cosine = -Dot(rIn.Direction(), rec.Normal) / rIn.Direction().Length()
 	}
 
+	var (
+		reflectProb float64
+		direction   Vec3
+	)
 	if ok, refracted := Refract(rIn.Direction(), outwardNormal, niOverNt); ok {
-		scattered := Ray{rec.P, *refracted};
-		return true, &attenuation, &scattered
+		reflectProb = Schlick(cosine, d.refIdx)
+		direction = *refracted
 	} else {
-		reflected := Reflect(rIn.Direction(), rec.Normal)
-		scattered := Ray{rec.P, reflected}
-		// returning false here is a bug, but it never happens
-		return false, &attenuation, &scattered
+		reflectProb = 1.0
+		// This automatically causes ray to go in the reflective direction:
+		// direction = Reflect(rIn.Direction(), rec.Normal)
 	}
+
+	if rand.Float64() < reflectProb {
+		direction = Reflect(rIn.Direction(), rec.Normal)
+	}
+	scattered := Ray{rec.P, direction}
+
+	return true, &attenuation, &scattered
 }
 
 //endregion
@@ -281,6 +294,12 @@ func Refract(v, n Vec3, niOverNt float64) (bool, *Vec3) {
 	} else {
 		return false, nil
 	}
+}
+
+func Schlick(cosine, refIdx float64) float64 {
+	r0 := (1 - refIdx) / (1 + refIdx)
+	r0 *= r0
+	return r0 + (1-r0)*math.Pow(1-cosine, 5)
 }
 
 func GetRay(u, v float64) Ray {
@@ -326,8 +345,9 @@ func main() {
 	world := HitableList{
 		Sphere{Vec3{0, 0, -1}, 0.5, Lambertian{Vec3{.1, .2, .5}}},
 		Sphere{Vec3{0, -100.5, -1}, 100, Lambertian{Vec3{.8, .8, 0}}},
-		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}, 0}},
+		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}, 0.1}},
 		Sphere{Vec3{-1, 0, -1}, .5, Dielectric{1.5}},
+		Sphere{Vec3{-1, 0, -1}, -.45, Dielectric{1.5}},
 	}
 
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
