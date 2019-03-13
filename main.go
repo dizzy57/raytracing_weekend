@@ -96,7 +96,7 @@ func Dot(v, w Vec3) float64 {
 	return v[0]*w[0] + v[1]*w[1] + v[2]*w[2]
 }
 
-func (v Vec3) Cross(w Vec3) Vec3 {
+func Cross(v, w Vec3) Vec3 {
 	return Vec3{
 		v[1]*w[2] - v[2]*w[1],
 		-(v[0]*w[2] - v[2]*w[0]),
@@ -280,21 +280,25 @@ type Camera struct {
 	vertical        Vec3
 }
 
-func NewCamera(vfov, aspect float64) Camera {
+func NewCamera(lookFrom, lookAt, vup Vec3, vfov, aspect float64) Camera {
 	theta := vfov * math.Pi / 180
 	halfHeight := math.Tan(theta / 2)
 	halfWidth := aspect * halfHeight
 
+	w := UnitVector(lookFrom.Sub(lookAt))
+	u := UnitVector(Cross(vup, w))
+	v := Cross(w, u)
+
 	return Camera{
-		origin:          Vec3{0, 0, 0},
-		lowerLeftCorner: Vec3{-halfWidth, -halfHeight, -1},
-		horizontal:      Vec3{2 * halfWidth, 0, 0},
-		vertical:        Vec3{0, 2 * halfHeight, 0},
+		origin:          lookFrom,
+		lowerLeftCorner: lookFrom.Sub(u.Mul(halfWidth)).Sub(v.Mul(halfHeight)).Sub(w),
+		horizontal:      u.Mul(2 * halfWidth),
+		vertical:        v.Mul(2 * halfHeight),
 	}
 }
 
-func (c Camera) GetRay(u, v float64) Ray {
-	return Ray{c.origin, c.lowerLeftCorner.Add(c.horizontal.Mul(u)).Add(c.vertical.Mul(v))}
+func (c Camera) GetRay(s, t float64) Ray {
+	return Ray{c.origin, c.lowerLeftCorner.Add(c.horizontal.Mul(s)).Add(c.vertical.Mul(t)).Sub(c.origin)}
 }
 
 //endregion
@@ -360,13 +364,15 @@ func main() {
 		invGamma = 1.0 / gamma
 	)
 
-	R := math.Cos(math.Pi / 4)
 	world := HitableList{
-		Sphere{Vec3{-R, 0, -1}, R, Lambertian{Vec3{0, 0, 1}}},
-		Sphere{Vec3{R, 0, -1}, R, Lambertian{Vec3{1, 0, 0}}},
+		Sphere{Vec3{0, 0, -1}, 0.5, Lambertian{Vec3{.1, .2, .5}}},
+		Sphere{Vec3{0, -100.5, -1}, 100, Lambertian{Vec3{.8, .8, 0}}},
+		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}, 0.1}},
+		Sphere{Vec3{-1, 0, -1}, .5, Dielectric{1.5}},
+		Sphere{Vec3{-1, 0, -1}, -.45, Dielectric{1.5}},
 	}
 
-	cam := NewCamera(90, nx/ny)
+	cam := NewCamera(Vec3{-2, 2, 1}, Vec3{0, 0, -1}, Vec3{0, 1, 0}, 20, nx/ny)
 
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
 
