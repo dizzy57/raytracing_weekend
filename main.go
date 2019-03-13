@@ -280,12 +280,16 @@ type Camera struct {
 	vertical        Vec3
 }
 
-func NewCamera() Camera {
+func NewCamera(vfov, aspect float64) Camera {
+	theta := vfov * math.Pi / 180
+	halfHeight := math.Tan(theta / 2)
+	halfWidth := aspect * halfHeight
+
 	return Camera{
 		origin:          Vec3{0, 0, 0},
-		lowerLeftCorner: Vec3{-2, -1, -1},
-		horizontal:      Vec3{4, 0, 0},
-		vertical:        Vec3{0, 2, 0},
+		lowerLeftCorner: Vec3{-halfWidth, -halfHeight, -1},
+		horizontal:      Vec3{2 * halfWidth, 0, 0},
+		vertical:        Vec3{0, 2 * halfHeight, 0},
 	}
 }
 
@@ -356,15 +360,13 @@ func main() {
 		invGamma = 1.0 / gamma
 	)
 
+	R := math.Cos(math.Pi / 4)
 	world := HitableList{
-		Sphere{Vec3{0, 0, -1}, 0.5, Lambertian{Vec3{.1, .2, .5}}},
-		Sphere{Vec3{0, -100.5, -1}, 100, Lambertian{Vec3{.8, .8, 0}}},
-		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}, 0.1}},
-		Sphere{Vec3{-1, 0, -1}, .5, Dielectric{1.5}},
-		Sphere{Vec3{-1, 0, -1}, -.45, Dielectric{1.5}},
+		Sphere{Vec3{-R, 0, -1}, R, Lambertian{Vec3{0, 0, 1}}},
+		Sphere{Vec3{R, 0, -1}, R, Lambertian{Vec3{1, 0, 0}}},
 	}
 
-	cam := NewCamera()
+	cam := NewCamera(90, nx/ny)
 
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
 
