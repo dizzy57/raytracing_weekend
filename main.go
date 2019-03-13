@@ -272,6 +272,29 @@ func (d Dielectric) Scatter(rIn Ray, rec HitRecord) (bool, *Vec3, *Ray) {
 
 //endregion
 
+//region Camera
+type Camera struct {
+	origin          Vec3
+	lowerLeftCorner Vec3
+	horizontal      Vec3
+	vertical        Vec3
+}
+
+func NewCamera() Camera {
+	return Camera{
+		origin:          Vec3{0, 0, 0},
+		lowerLeftCorner: Vec3{-2, -1, -1},
+		horizontal:      Vec3{4, 0, 0},
+		vertical:        Vec3{0, 2, 0},
+	}
+}
+
+func (c Camera) GetRay(u, v float64) Ray {
+	return Ray{c.origin, c.lowerLeftCorner.Add(c.horizontal.Mul(u)).Add(c.vertical.Mul(v))}
+}
+
+//endregion
+
 func RandomInUnitSphere() Vec3 {
 	res := Vec3{1, 0, 0}
 	for res.LengthSquared() >= 1.0 {
@@ -300,15 +323,6 @@ func Schlick(cosine, refIdx float64) float64 {
 	r0 := (1 - refIdx) / (1 + refIdx)
 	r0 *= r0
 	return r0 + (1-r0)*math.Pow(1-cosine, 5)
-}
-
-func GetRay(u, v float64) Ray {
-	lowerLeftCorner := Vec3{-2, -1, -1}
-	horizontal := Vec3{4, 0, 0}
-	vertical := Vec3{0, 2, 0}
-	origin := Vec3{0, 0, 0}
-
-	return Ray{origin, lowerLeftCorner.Add(horizontal.Mul(u)).Add(vertical.Mul(v))}
 }
 
 func Color(r Ray, world Hitable, depth int) Vec3 {
@@ -350,6 +364,8 @@ func main() {
 		Sphere{Vec3{-1, 0, -1}, -.45, Dielectric{1.5}},
 	}
 
+	cam := NewCamera()
+
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
 
 	for j := 0; j < ny; j++ {
@@ -358,7 +374,7 @@ func main() {
 			for s := 0; s < ns; s++ {
 				u := (float64(i) + rand.Float64()) / nx
 				v := (float64(j) + rand.Float64()) / ny
-				col.AddInplace(Color(GetRay(u, v), world, 0))
+				col.AddInplace(Color(cam.GetRay(u, v), world, 0))
 			}
 			col.DivInplace(ns)
 			img.Set(i, ny-j-1, col.RGBAColor(invGamma))
