@@ -278,9 +278,12 @@ type Camera struct {
 	lowerLeftCorner Vec3
 	horizontal      Vec3
 	vertical        Vec3
+	u               Vec3
+	v               Vec3
+	lensRadius      float64
 }
 
-func NewCamera(lookFrom, lookAt, vup Vec3, vfov, aspect float64) Camera {
+func NewCamera(lookFrom, lookAt, vup Vec3, vfov, aspect, aperture, focusDist float64) Camera {
 	theta := vfov * math.Pi / 180
 	halfHeight := math.Tan(theta / 2)
 	halfWidth := aspect * halfHeight
@@ -291,14 +294,20 @@ func NewCamera(lookFrom, lookAt, vup Vec3, vfov, aspect float64) Camera {
 
 	return Camera{
 		origin:          lookFrom,
-		lowerLeftCorner: lookFrom.Sub(u.Mul(halfWidth)).Sub(v.Mul(halfHeight)).Sub(w),
-		horizontal:      u.Mul(2 * halfWidth),
-		vertical:        v.Mul(2 * halfHeight),
+		lowerLeftCorner: lookFrom.Sub(u.Mul(halfWidth * focusDist)).Sub(v.Mul(halfHeight * focusDist)).Sub(w.Mul(focusDist)),
+		horizontal:      u.Mul(2 * halfWidth * focusDist),
+		vertical:        v.Mul(2 * halfHeight * focusDist),
+		u:               u,
+		v:               v,
+		lensRadius:      aperture / 2,
 	}
 }
 
 func (c Camera) GetRay(s, t float64) Ray {
-	return Ray{c.origin, c.lowerLeftCorner.Add(c.horizontal.Mul(s)).Add(c.vertical.Mul(t)).Sub(c.origin)}
+	rd := RandomInUnitDisk().Mul(c.lensRadius)
+	offset := c.u.Mul(rd.X()).Add(c.v.Mul(rd.Y()))
+	return Ray{c.origin.Add(offset),
+		c.lowerLeftCorner.Add(c.horizontal.Mul(s)).Add(c.vertical.Mul(t)).Sub(c.origin).Sub(offset)}
 }
 
 //endregion
@@ -307,6 +316,14 @@ func RandomInUnitSphere() Vec3 {
 	res := Vec3{1, 0, 0}
 	for res.LengthSquared() >= 1.0 {
 		res = Vec3{rand.Float64(), rand.Float64(), rand.Float64()}.Mul(2).Sub(Vec3{1, 1, 1})
+	}
+	return res
+}
+
+func RandomInUnitDisk() Vec3 {
+	res := Vec3{1, 0, 0}
+	for res.LengthSquared() >= 1.0 {
+		res = Vec3{rand.Float64(), rand.Float64(), 0}.Mul(2).Sub(Vec3{1, 1, 0})
 	}
 	return res
 }
@@ -372,7 +389,11 @@ func main() {
 		Sphere{Vec3{-1, 0, -1}, -.45, Dielectric{1.5}},
 	}
 
-	cam := NewCamera(Vec3{-2, 2, 1}, Vec3{0, 0, -1}, Vec3{0, 1, 0}, 20, nx/ny)
+	lookFrom := Vec3{3, 3, 2}
+	LookAt := Vec3{0, 0, -1}
+	distToFocus := lookFrom.Sub(LookAt).Length()
+	aperture := 2.0
+	cam := NewCamera(lookFrom, LookAt, Vec3{0, 1, 0}, 20, nx/ny, aperture, distToFocus)
 
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
 
