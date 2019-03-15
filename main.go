@@ -372,6 +372,44 @@ func Color(r Ray, world Hitable, depth int) Vec3 {
 	}
 }
 
+func RandomScene() HitableList {
+	list := make(HitableList, 0, 500)
+	list = append(list, Sphere{Vec3{0, -1000, 0}, 1000, Lambertian{Vec3{.5, .5, .5}}})
+
+	for a := -11; a < 11; a++ {
+		for b := -11; b < 11; b++ {
+			chooseMat := rand.Float64()
+			center := Vec3{float64(a) + 0.9*rand.Float64(), .2, float64(b) + 0.9*rand.Float64()}
+			if center.Sub(Vec3{4, .2, 0}).Length() > 0.9 {
+				if chooseMat < .8 {
+					// diffuse
+					list = append(list, Sphere{center, .2, Lambertian{
+						Vec3{rand.Float64() * rand.Float64(),
+							rand.Float64() * rand.Float64(),
+							rand.Float64() * rand.Float64()}}})
+				} else if chooseMat < .95 {
+					// metal
+					list = append(list, Sphere{center, .2, Metal{
+						Vec3{.5 * (1 + rand.Float64()),
+							.5 * (1 + rand.Float64()),
+							.5 * (1 + rand.Float64())},
+						0.5 * rand.Float64(),
+					}})
+				} else {
+					// glass
+					list = append(list, Sphere{center, .2, Dielectric{1.5}})
+				}
+			}
+		}
+	}
+
+	list = append(list, Sphere{Vec3{0, 1, 0}, 1, Dielectric{1.5}})
+	list = append(list, Sphere{Vec3{-4, 1, 0}, 1, Lambertian{Vec3{.4, .2, .1}}})
+	list = append(list, Sphere{Vec3{4, 1, 0}, 1, Metal{Vec3{.7, .6, .5}, 0}})
+
+	return list
+}
+
 func main() {
 	const (
 		nx       = 200
@@ -381,18 +419,12 @@ func main() {
 		invGamma = 1.0 / gamma
 	)
 
-	world := HitableList{
-		Sphere{Vec3{0, 0, -1}, 0.5, Lambertian{Vec3{.1, .2, .5}}},
-		Sphere{Vec3{0, -100.5, -1}, 100, Lambertian{Vec3{.8, .8, 0}}},
-		Sphere{Vec3{1, 0, -1}, .5, Metal{Vec3{.8, .6, .2}, 0.1}},
-		Sphere{Vec3{-1, 0, -1}, .5, Dielectric{1.5}},
-		Sphere{Vec3{-1, 0, -1}, -.45, Dielectric{1.5}},
-	}
+	world := RandomScene()
 
-	lookFrom := Vec3{3, 3, 2}
-	LookAt := Vec3{0, 0, -1}
-	distToFocus := lookFrom.Sub(LookAt).Length()
-	aperture := 2.0
+	lookFrom := Vec3{13, 2, 3}
+	LookAt := Vec3{0, 0, 0}
+	distToFocus := 10.0
+	aperture := 0.1
 	cam := NewCamera(lookFrom, LookAt, Vec3{0, 1, 0}, 20, nx/ny, aperture, distToFocus)
 
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
