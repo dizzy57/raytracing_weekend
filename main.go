@@ -427,15 +427,21 @@ func main() {
 	aperture := 0.1
 	cam := NewCamera(lookFrom, LookAt, Vec3{0, 1, 0}, 20, nx/ny, aperture, distToFocus)
 
+	ch := make(chan Vec3, ns)
 	img := image.NewRGBA(image.Rect(0, 0, nx, ny))
 
 	for j := 0; j < ny; j++ {
 		for i := 0; i < nx; i++ {
 			col := Vec3{}
 			for s := 0; s < ns; s++ {
-				u := (float64(i) + rand.Float64()) / nx
-				v := (float64(j) + rand.Float64()) / ny
-				col.AddInplace(Color(cam.GetRay(u, v), world, 0))
+				go func(i, j int) {
+					u := (float64(i) + rand.Float64()) / nx
+					v := (float64(j) + rand.Float64()) / ny
+					ch <- Color(cam.GetRay(u, v), world, 0)
+				}(i, j)
+			}
+			for s := 0; s < ns; s++ {
+				col.AddInplace(<-ch)
 			}
 			col.DivInplace(ns)
 			img.Set(i, ny-j-1, col.RGBAColor(invGamma))
